@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>화학 결합 학습 프로그램</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family:'Malgun Gothic',sans-serif;
+  background:#060d1a;
+  height:100vh; overflow:hidden; color:white;
+}
+#app { display:flex; flex-direction:column; height:100vh; }
+
+header {
+  text-align:center; padding:7px 10px;
+  background:rgba(0,0,0,0.6);
+  border-bottom:1px solid rgba(126,255,245,0.25);
+  font-size:15px; font-weight:bold; letter-spacing:2px;
+  color:#7efff5; text-shadow:0 0 14px #7efff5;
+  flex-shrink:0; z-index:50;
+}
+
+#main { display:flex; flex:1; overflow:hidden; min-height:0; }
+
+#element-panel {
+  width:140px; flex-shrink:0;
+  background:rgba(255,255,255,0.03);
+  border-right:1px solid rgba(255,255,255,0.1);
+  overflow-y:auto; padding:6px 5px;
+  display:flex; flex-direction:column; gap:4px;
+  z-index:20;
+}
+#element-panel h3 {
+  text-align:center; font-size:10px; color:#7efff5;
+  letter-spacing:1px; padding-bottom:4px;
+  border-bottom:1px solid rgba(126,255,245,0.2);
+  margin-bottom:2px;
+}
+.elem-btn {
+  display:flex; align-items:center; gap:5px;
+  padding:4px 5px; border-radius:8px; cursor:grab;
+  border:1px solid rgba(255,255,255,0.12);
+  background:rgba(255,255,255,0.04);
+  transition:all 0.2s; user-select:none;
+}
+.elem-btn:hover {
+  background:rgba(255,255,255,0.12);
+  transform:translateX(3px);
+  box-shadow:0 0 8px rgba(126,255,245,0.3);
+}
+.elem-symbol {
+  width:30px; height:30px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  font-weight:bold; font-size:12px; flex-shrink:0;
+}
+.elem-info { font-size:9px; line-height:1.5; }
+.elem-name { color:#ddd; }
+.elem-num  { color:#777; }
+
+#canvas-area {
+  flex:1; position:relative; overflow:hidden;
+  background:radial-gradient(ellipse at 50% 40%, #0a1628 0%, #04080f 100%);
+}
+#canvas { width:100%; height:100%; position:absolute; top:0; left:0; }
+#bond-svg {
+  position:absolute; top:0; left:0;
+  width:100%; height:100%;
+  pointer-events:none; z-index:4;
+}
+
+.atom-node {
+  position:absolute; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  font-weight:bold; cursor:grab; user-select:none;
+  flex-direction:column; z-index:10;
+  transition:box-shadow 0.3s;
+}
+.atom-node .sym { font-size:13px; line-height:1; pointer-events:none; }
+.atom-node .sub { font-size:8px; color:rgba(255,255,255,0.6); pointer-events:none; }
+
+.e-orbit {
+  position:absolute; border-radius:50%;
+  border:1px solid rgba(255,255,255,0.1);
+  pointer-events:none; z-index:7;
+}
+.e-dot {
+  position:absolute; width:5px; height:5px;
+  border-radius:50%; pointer-events:none; z-index:11;
+  background:#7efff5;
+  box-shadow:0 0 5px #7efff5, 0 0 10px #7efff5;
+}
+
+/* 분자 노드 - 원자도 결합 가능 표시 */
+.molecule-node {
+  position:absolute; border-radius:14px;
+  display:flex; align-items:center; justify-content:center;
+  font-weight:bold; cursor:grab; user-select:none;
+  padding:7px 13px; font-size:14px; z-index:10;
+  border:2px solid rgba(255,255,255,0.3);
+  background:rgba(10,10,30,0.85);
+  backdrop-filter:blur(6px); white-space:nowrap;
+  transition: box-shadow 0.3s;
+}
+/* 추가 결합 가능할 때 강조 */
+.molecule-node.can-react {
+  box-shadow: 0 0 20px #7efff5, 0 0 40px #7efff566 !important;
+  border-color: #7efff5 !important;
+}
+
+.del-btn {
+  position:absolute; top:-6px; right:-6px;
+  width:16px; height:16px; background:#e03;
+  border-radius:50%; display:none;
+  align-items:center; justify-content:center;
+  font-size:9px; cursor:pointer; z-index:30;
+  border:none; color:white; line-height:1;
+}
+.atom-node:hover .del-btn,
+.molecule-node:hover .del-btn { display:flex; }
+
+#analysis-panel {
+  height:165px; flex-shrink:0;
+  background:rgba(0,0,0,0.55);
+  border-top:2px solid rgba(126,255,245,0.2);
+  display:flex; align-items:stretch; z-index:20;
+}
+#drop-zone {
+  width:180px; min-width:180px; margin:8px;
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  color:#555; font-size:11px; gap:5px;
+  border:2px dashed rgba(126,255,245,0.25);
+  border-radius:12px; transition:all 0.3s;
+  text-align:center; padding:6px; cursor:default;
+}
+#drop-zone.over {
+  border-color:#7efff5;
+  background:rgba(126,255,245,0.07);
+  color:#7efff5;
+}
+#drop-zone .dicon { font-size:26px; }
+#result-area {
+  flex:1; padding:10px 14px; overflow-x:auto; overflow-y:hidden;
+  display:flex; gap:10px; align-items:stretch;
+}
+.rc {
+  background:rgba(255,255,255,0.05);
+  border-radius:10px; padding:9px 12px;
+  border:1px solid rgba(255,255,255,0.1);
+  min-width:145px; flex-shrink:0;
+  display:flex; flex-direction:column; gap:3px;
+}
+.rc h4 { font-size:10px; color:#7efff5; letter-spacing:1px; }
+.rc .big { font-size:15px; font-weight:bold; }
+.rc small { font-size:9px; color:#999; line-height:1.5; }
+.en-bar {
+  height:7px; border-radius:4px;
+  background:linear-gradient(90deg,#51cf66,#ffd43b,#ff6b6b);
+  position:relative; margin-top:3px;
+}
+.en-pin {
+  position:absolute; width:3px; height:11px;
+  background:#fff; top:-2px; border-radius:2px;
+  transform:translateX(-50%);
+}
+#no-res {
+  display:flex; align-items:center;
+  color:#333; font-size:12px; padding:0 20px;
+}
+
+#hint {
+  position:absolute; top:8px; left:50%;
+  transform:translateX(-50%);
+  background:rgba(126,255,245,0.1);
+  border:1px solid rgba(126,255,245,0.35);
+  border-radius:20px; padding:5px 16px;
+  font-size:11px; color:#7efff5;
+  pointer-events:none; opacity:0;
+  transition:opacity 0.5s; white-space:nowrap; z-index:100;
+}
+#hint.on { opacity:1; }
+
+#tip {
+  position:fixed; background:rgba(0,0,0,0.9);
+  border:1px solid rgba(126,255,245,0.3);
+  border-radius:8px; padding:7px 11px; font-size:10px;
+  pointer-events:none; z-index:300;
+  max-width:190px; line-height:1.6; display:none;
+}
+#tip.on { display:block; }
+
+.spark {
+  position:absolute; border-radius:50%;
+  pointer-events:none; z-index:60;
+  animation:sparkfly 0.9s ease-out forwards;
+}
+@keyframes sparkfly {
+  0%   { transform:translate(0,0) scale(1); opacity:1; }
+  100% { transform:translate(var(--tx),var(--ty)) scale(0); opacity:0; }
+}
+
+@keyframes aglow {
+  0%,100% { filter:brightness(1); }
+  50%     { filter:brightness(1.7) drop-shadow(0 0 8px var(--gc)); }
+}
+.attracting { animation:aglow 0.55s ease-in-out infinite; }
+
+/* 분자간 결합 가능 표시 점선 */
+.react-line {
+  stroke:#7efff5;
+  stroke-dasharray:6 4;
+  stroke-width:2;
+  opacity:0.7;
+}
+
+#element-panel::-webkit-scrollbar { width:3px; }
+#element-panel::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.15); border-radius:2px; }
+#result-area::-webkit-scrollbar { height:3px; }
+#result-area::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.15); border-radius:2px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>⚗️ 화학 결합 학습 프로그램 — 분자끼리도 추가 결합이 가능합니다!</header>
+  <div id="main">
+    <div id="element-panel"><h3>⚛ 원소 목록</h3></div>
+    <div id="canvas-area">
+      <svg id="bond-svg"></svg>
+      <div id="canvas"></div>
+      <div id="hint"></div>
+    </div>
+  </div>
+  <div id="analysis-panel">
+    <div id="drop-zone">
+      <div class="dicon">🔬</div>
+      <div>분자를 여기로<br>드래그하세요</div>
+    </div>
+    <div id="result-area">
+      <div id="no-res">← 분자를 드롭존에 끌어다 놓으면 분석 결과가 표시됩니다</div>
+    </div>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+/* ═══════════════════════════════════════════════
+   1. 원소 데이터
+═══════════════════════════════════════════════ */
+const EL = [
+  {n:1,  s:'H',  name:'수소',      g:1,  p:1, c:'#74c0fc', en:2.20, v:1, m:1.008,  t:'비금속'},
+  {n:2,  s:'He', name:'헬륨',      g:18, p:1, c:'#b197fc', en:null, v:0, m:4.003,  t:'18족', skip:true},
+  {n:3,  s:'Li', name:'리튬',      g:1,  p:2, c:'#ff8787', en:0.98, v:1, m:6.941,  t:'금속'},
+  {n:4,  s:'Be', name:'베릴륨',    g:2,  p:2, c:'#ffa94d', en:1.57, v:2, m:9.012,  t:'금속'},
+  {n:5,  s:'B',  name:'붕소',      g:13, p:2, c:'#69db7c', en:2.04, v:3, m:10.81,  t:'준금속'},
+  {n:6,  s:'C',  name:'탄소',      g:14, p:2, c:'#a9e34b', en:2.55, v:4, m:12.01,  t:'비금속'},
+  {n:7,  s:'N',  name:'질소',      g:15, p:2, c:'#74c0fc', en:3.04, v:3, m:14.01,  t:'비금속'},
+  {n:8,  s:'O',  name:'산소',      g:16, p:2, c:'#ff6b6b', en:3.44, v:2, m:16.00,  t:'비금속'},
+  {n:9,  s:'F',  name:'플루오린',  g:17, p:2, c:'#da77f2', en:3.98, v:1, m:19.00,  t:'비금속'},
+  {n:10, s:'Ne', name:'네온',      g:18, p:2, c:'#b197fc', en:null, v:0, m:20.18,  t:'18족', skip:true},
+  {n:11, s:'Na', name:'나트륨',    g:1,  p:3, c:'#ff8787', en:0.93, v:1, m:22.99,  t:'금속'},
+  {n:12, s:'Mg', name:'마그네슘',  g:2,  p:3, c:'#ffa94d', en:1.31, v:2, m:24.31,  t:'금속'},
+  {n:13, s:'Al', name:'알루미늄',  g:13, p:3, c:'#69db7c', en:1.61, v:3, m:26.98,  t:'금속'},
+  {n:14, s:'Si', name:'규소',      g:14, p:3, c:'#a9e34b', en:1.90, v:4, m:28.09,  t:'준금속'},
+  {n:15, s:'P',  name:'인',        g:15, p:3, c:'#74c0fc', en:2.19, v:3, m:30.97,  t:'비금속'},
+  {n:16, s:'S',  name:'황',        g:16, p:3, c:'#ffd43b', en:2.58, v:2, m:32.07,  t:'비금속'},
+  {n:17, s:'Cl', name:'염소',      g:17, p:3, c:'#da77f2', en:3.16, v:1, m:35.45,  t:'비금속'},
+  {n:18, s:'Ar', name:'아르곤',    g:18, p:3, c:'#b197fc', en:null, v:0, m:39.95,  t:'18족', skip:true},
+  {n:19, s:'K',  name:'칼륨',      g:1,  p:4, c:'#ff8787', en:0.82, v:1, m:39.10,  t:'금속'},
+  {n:20, s:'Ca', name:'칼슘',      g:2,  p:4, c:'#ffa94d', en:1.00, v:2, m:40.08,  t:'금속'},
+];
+
+/* ═══════════════════════════════════════════════
+   2. 분자 데이터베이스
+   a: 원소 배열 (정렬 비교용)
+   from: 분자+원소/분자 결합 규칙 [ {needs:['분자식','원소or분자식',...], result:'결과분자식'} ]
+═══════════════════════════════════════════════ */
+const MOLS = [
+  /* ── 이온 결합 ───────────────────────────── */
+  {f:'NaCl',    a:['Cl','Na'],              name:'염화나트륨',       bt:'ionic',  desc:'소금의 주성분. Na⁺+Cl⁻'},
+  {f:'KCl',     a:['Cl','K'],               name:'염화칼륨',         bt:'ionic',  desc:'전해질. K⁺+Cl⁻'},
+  {f:'LiF',     a:['F','Li'],               name:'플루오린화리튬',   bt:'ionic',  desc:'Li⁺+F⁻'},
+  {f:'LiCl',    a:['Cl','Li'],              name:'염화리튬',         bt:'ionic',  desc:'Li⁺+Cl⁻'},
+  {f:'NaF',     a:['F','Na'],               name:'플루오린화나트륨', bt:'ionic',  desc:'Na⁺+F⁻. 치약 성분'},
+  {f:'KF',      a:['F','K'],                name:'플루오린화칼륨',   bt:'ionic',  desc:'K⁺+F⁻'},
+  {f:'MgO',     a:['Mg','O'],               name:'산화마그네슘',     bt:'ionic',  desc:'Mg²⁺+O²⁻. 내화재료'},
+  {f:'CaO',     a:['Ca','O'],               name:'산화칼슘',         bt:'ionic',  desc:'생석회. Ca²⁺+O²⁻'},
+  {f:'BeO',     a:['Be','O'],               name:'산화베릴륨',       bt:'ionic',  desc:'Be²⁺+O²⁻'},
+  {f:'K₂O',     a:['K','K','O'],            name:'산화칼륨',         bt:'ionic',  desc:'2K⁺+O²⁻'},
+  {f:'Na₂O',    a:['Na','Na','O'],           name:'산화나트륨',       bt:'ionic',  desc:'2Na⁺+O²⁻'},
+  {f:'Li₂O',    a:['Li','Li','O'],           name:'산화리튬',         bt:'ionic',  desc:'2Li⁺+O²⁻'},
+  {f:'MgCl₂',   a:['Cl','Cl','Mg'],          name:'염화마그네슘',     bt:'ionic',  desc:'Mg²⁺+2Cl⁻'},
+  {f:'CaCl₂',   a:['Ca','Cl','Cl'],          name:'염화칼슘',         bt:'ionic',  desc:'제설제. Ca²⁺+2Cl⁻'},
+  {f:'CaF₂',    a:['Ca','F','F'],             name:'플루오린화칼슘',   bt:'ionic',  desc:'형석. Ca²⁺+2F⁻'},
+  {f:'MgF₂',    a:['F','F','Mg'],             name:'플루오린화마그네슘',bt:'ionic', desc:'Mg²⁺+2F⁻'},
+  {f:'Al₂O₃',   a:['Al','Al','O','O','O'],    name:'산화알루미늄',     bt:'ionic',  desc:'Al³⁺+O²⁻. 알루미나'},
+  {f:'AlCl₃',   a:['Al','Cl','Cl','Cl'],      name:'염화알루미늄',     bt:'cov_p',  desc:'부분 공유결합. 루이스산'},
+  {f:'CaCO₃',   a:['C','Ca','O','O','O'],     name:'탄산칼슘',         bt:'ionic',  desc:'석회석. Ca²⁺+CO₃²⁻'},
+  {f:'Na₂CO₃',  a:['C','Na','Na','O','O','O'],name:'탄산나트륨',       bt:'ionic',  desc:'세탁소다. Na⁺+CO₃²⁻'},
+  {f:'NaHCO₃',  a:['C','H','Na','O','O','O'], name:'탄산수소나트륨',   bt:'ionic',  desc:'베이킹소다'},
+  {f:'MgSO₄',   a:['Mg','O','O','O','O','S'], name:'황산마그네슘',     bt:'ionic',  desc:'엡솜소금'},
+  {f:'NH₄Cl',   a:['Cl','H','H','H','H','N'], name:'염화암모늄',       bt:'ionic',  desc:'NH₄⁺+Cl⁻. 배터리·비료'},
+  {f:'NaOH',    a:['H','Na','O'],             name:'수산화나트륨',     bt:'ionic',  desc:'Na⁺+OH⁻. 강염기'},
+  {f:'KOH',     a:['H','K','O'],              name:'수산화칼륨',       bt:'ionic',  desc:'K⁺+OH⁻. 강염기'},
+  {f:'Ca(OH)₂', a:['Ca','H','H','O','O'],     name:'수산화칼슘',       bt:'ionic',  desc:'소석회. Ca²⁺+2OH⁻'},
+  {f:'Mg(OH)₂', a:['H','H','Mg','O','O'],     name:'수산화마그네슘',   bt:'ionic',  desc:'Mg²⁺+2OH⁻. 제산제'},
+  {f:'Ca₃N₂',   a:['Ca','Ca','Ca','N','N'],   name:'질화칼슘',         bt:'ionic',  desc:'Ca²⁺+N³⁻'},
+  {f:'Mg₃N₂',   a:['Mg','Mg','Mg','N','N'],   name:'질화마그네슘',     bt:'ionic',  desc:'Mg²⁺+N³⁻'},
+  {f:'Li₃N',    a:['Li','Li','Li','N'],        name:'질화리튬',         bt:'ionic',  desc:'Li⁺+N³⁻. 고체전해질'},
+  {f:'Na₃N',    a:['N','Na','Na','Na'],        name:'질화나트륨',       bt:'ionic',  desc:'Na⁺+N³⁻'},
+  {f:'CaSiO₃',  a:['Ca','O','O','O','Si'],     name:'규산칼슘',         bt:'ionic',  desc:'시멘트 성분'},
+  {f:'Al(OH)₃', a:['Al','H','H','H','O','O','O'],name:'수산화알루미늄',bt:'ionic',  desc:'Al³⁺+3OH⁻. 제산제'},
+  {f:'Fe₂O₃',   a:['O','O','O'],              name:'산화철(III)',       bt:'ionic',  desc:'철의 부식산물 (Fe 제외 시뮬용)'},
+
+  /* ── 금속 결합 ───────────────────────────── */
+  {f:'Na(s)',   a:['Na','Na','Na'],            name:'나트륨 금속',      bt:'metal',  desc:'자유전자 바다'},
+  {f:'K(s)',    a:['K','K','K'],               name:'칼륨 금속',        bt:'metal',  desc:'반응성 큰 알칼리금속'},
+  {f:'Li(s)',   a:['Li','Li','Li'],            name:'리튬 금속',        bt:'metal',  desc:'가장 가벼운 금속'},
+  {f:'Mg(s)',   a:['Mg','Mg','Mg'],            name:'마그네슘 금속',    bt:'metal',  desc:'경금속. 합금재료'},
+  {f:'Ca(s)',   a:['Ca','Ca','Ca'],            name:'칼슘 금속',        bt:'metal',  desc:'생체 필수 금속'},
+  {f:'Al(s)',   a:['Al','Al','Al'],            name:'알루미늄 금속',    bt:'metal',  desc:'항공·포장재'},
+  {f:'Be(s)',   a:['Be','Be','Be'],            name:'베릴륨 금속',      bt:'metal',  desc:'경량 합금재'},
+  {f:'NaK합금', a:['K','Na'],                  name:'나트륨-칼륨 합금', bt:'metal',  desc:'원자로 냉각재'},
+  {f:'Al-Mg',   a:['Al','Mg'],                 name:'Al-Mg 합금',       bt:'metal',  desc:'경량 구조합금'},
+
+  /* ── 무극성 공유결합 ─────────────────────── */
+  {f:'H₂',     a:['H','H'],                   name:'수소',             bt:'cov_np', desc:'단일결합. 청정연료'},
+  {f:'N₂',     a:['N','N'],                   name:'질소',             bt:'cov_np', desc:'삼중결합. 공기 78%'},
+  {f:'O₂',     a:['O','O'],                   name:'산소',             bt:'cov_np', desc:'이중결합. 호흡 필수'},
+  {f:'F₂',     a:['F','F'],                   name:'플루오린',         bt:'cov_np', desc:'단일결합. 강산화제'},
+  {f:'Cl₂',    a:['Cl','Cl'],                  name:'염소',             bt:'cov_np', desc:'단일결합. 소독제'},
+  {f:'P₄',     a:['P','P','P','P'],            name:'사인(백린)',        bt:'cov_np', desc:'사면체 공유결합'},
+  {f:'CH₄',    a:['C','H','H','H','H'],        name:'메탄',             bt:'cov_np', desc:'정사면체. 천연가스'},
+  {f:'CF₄',    a:['C','F','F','F','F'],        name:'사플루오린화탄소', bt:'cov_np', desc:'무극성 분자'},
+  {f:'CCl₄',   a:['C','Cl','Cl','Cl','Cl'],    name:'사염화탄소',       bt:'cov_np', desc:'무극성 용매'},
+  {f:'CS₂',    a:['C','S','S'],                name:'이황화탄소',       bt:'cov_np', desc:'무극성 유기용매'},
+  {f:'C₂H₂',   a:['C','C','H','H'],            name:'아세틸렌',         bt:'cov_np', desc:'삼중결합. 용접 연료'},
+  {f:'C₂H₄',   a:['C','C','H','H','H','H'],    name:'에틸렌',           bt:'cov_np', desc:'이중결합. 식물호르몬'},
+  {f:'C₂H₆',   a:['C','C','H','H','H','H','H','H'],name:'에테인',       bt:'cov_np', desc:'단일결합. 천연가스 성분'},
+  {f:'C₃H₈',   a:['C','C','C','H','H','H','H','H','H','H','H'],name:'프로페인',bt:'cov_np',desc:'LPG 주성분'},
+
+  /* ── 극성 공유결합 ───────────────────────── */
+  {f:'HF',     a:['F','H'],                   name:'플루오린화수소',   bt:'cov_p',  desc:'강한 극성. 약산'},
+  {f:'HCl',    a:['Cl','H'],                   name:'염화수소',         bt:'cov_p',  desc:'강산'},
+  {f:'H₂O',    a:['H','H','O'],               name:'물',               bt:'cov_p',  desc:'굽은형. 생명의 근원'},
+  {f:'H₂S',    a:['H','H','S'],               name:'황화수소',         bt:'cov_p',  desc:'독성기체'},
+  {f:'NH₃',    a:['H','H','H','N'],            name:'암모니아',         bt:'cov_p',  desc:'삼각뿔형. 비료원료'},
+  {f:'PH₃',    a:['H','H','H','P'],            name:'포스핀',           bt:'cov_p',  desc:'독성기체'},
+  {f:'SiH₄',   a:['H','H','H','H','Si'],       name:'실란',             bt:'cov_p',  desc:'Si-H 극성결합'},
+  {f:'CO₂',    a:['C','O','O'],               name:'이산화탄소',       bt:'cov_p',  desc:'온실기체. 선형분자'},
+  {f:'SO₂',    a:['O','O','S'],               name:'이산화황',         bt:'cov_p',  desc:'굽은형 극성분자'},
+  {f:'SO₃',    a:['O','O','O','S'],            name:'삼산화황',         bt:'cov_p',  desc:'평면삼각형. 황산전구체'},
+  {f:'OF₂',    a:['F','F','O'],               name:'플루오린화산소',   bt:'cov_p',  desc:'O-F 극성결합'},
+  {f:'NF₃',    a:['F','F','F','N'],            name:'삼플루오린화질소', bt:'cov_p',  desc:'삼각뿔형'},
+  {f:'BF₃',    a:['B','F','F','F'],            name:'삼플루오린화붕소', bt:'cov_p',  desc:'평면삼각형. 루이스산'},
+  {f:'BCl₃',   a:['B','Cl','Cl','Cl'],         name:'삼염화붕소',       bt:'cov_p',  desc:'루이스산'},
+  {f:'SiF₄',   a:['F','F','F','F','Si'],       name:'사플루오린화규소', bt:'cov_p',  desc:'Si-F 강한 극성결합'},
+  {f:'SiCl₄',  a:['Cl','Cl','Cl','Cl','Si'],   name:'사염화규소',       bt:'cov_p',  desc:'반도체 재료'},
+  {f:'CO',     a:['C','O'],                    name:'일산화탄소',       bt:'cov_p',  desc:'C≡O. 독성기체'},
+  {f:'SiO₂',   a:['O','O','Si'],               name:'이산화규소',       bt:'cov_p',  desc:'모래·유리'},
+  {f:'AlN',    a:['Al','N'],                   name:'질화알루미늄',     bt:'cov_p',  desc:'반도체 세라믹'},
+  {f:'H₂O₂',   a:['H','H','O','O'],            name:'과산화수소',       bt:'cov_p',  desc:'소독제. O-O결합'},
+  {f:'N₂H₄',   a:['H','H','H','H','N','N'],    name:'하이드라진',       bt:'cov_p',  desc:'로켓연료'},
+  {f:'HCN',    a:['C','H','N'],               name:'사이안화수소',     bt:'cov_p',  desc:'H-C≡N. 맹독성'},
+  {f:'HNO₃',   a:['H','N','O','O','O'],        name:'질산',             bt:'cov_p',  desc:'강산. 비료원료'},
+  {f:'HNO₂',   a:['H','N','O','O'],            name:'아질산',           bt:'cov_p',  desc:'약산'},
+  {f:'H₂CO₃',  a:['C','H','H','O','O','O'],    name:'탄산',             bt:'cov_p',  desc:'탄산음료 속 약산'},
+  {f:'H₂SO₄',  a:['H','H','O','O','O','O','S'],name:'황산',             bt:'cov_p',  desc:'강산화산. 산업의 근본'},
+  {f:'H₃PO₄',  a:['H','H','H','O','O','O','O','P'],name:'인산',         bt:'cov_p',  desc:'약산. 비료·식품'},
+  {f:'SiO₄⁴⁻', a:['O','O','O','O','Si'],       name:'규산이온',         bt:'cov_p',  desc:'광물 기본단위'},
+  {f:'CH₃OH',  a:['C','H','H','H','H','O'],    name:'메탄올',           bt:'cov_p',  desc:'목정. 유독성 알코올'},
+  {f:'C₂H₅OH', a:['C','C','H','H','H','H','H','H','O'],name:'에탄올',   bt:'cov_p',  desc:'술의 주성분'},
+  {f:'CH₃COOH',a:['C','C','H','H','H','H','O','O'],name:'아세트산',     bt:'cov_p',  desc:'식초의 신맛'},
+  {f:'HCOOH',  a:['C','H','H','O','O'],        name:'포름산',           bt:'cov_p',  desc:'개미산. 가장 단순한 카복실산'},
+  {f:'CH₂O',   a:['C','H','H','O'],            name:'폼알데하이드',     bt:'cov_p',  desc:'방부제. 가장 단순한 알데하이드'},
+  {f:'CH₃CHO', a:['C','C','H','H','H','H','O'],name:'아세트알데하이드', bt:'cov_p',  desc:'에탄올 산화 생성물'},
+  {f:'(CH₃)₂O',a:['C','C','H','H','H','H','H','H','O'],name:'다이메틸에터',bt:'cov_p',desc:'마취제 역사'},
+  {f:'C₃H₆O',  a:['C','C','C','H','H','H','H','H','H','O'],name:'아세톤',bt:'cov_p', desc:'네일리무버 용매'},
+  {f:'C₆H₁₂O₆',a:['C','C','C','C','C','C','H','H','H','H','H','H','H','H','H','H','H','H','O','O','O','O','O','O'],name:'포도당',bt:'cov_p',desc:'생명 에너지'},
+  {f:'HClO',   a:['Cl','H','O'],              name:'차아염소산',       bt:'cov_p',  desc:'소독·표백제'},
+  {f:'HClO₃',  a:['Cl','H','O','O','O'],      name:'염소산',           bt:'cov_p',  desc:'강산화제'},
+  {f:'H₂SO₃',  a:['H','H','O','O','O','S'],   name:'아황산',           bt:'cov_p',  desc:'환원제·방부제'},
+  {f:'H₃BO₃',  a:['B','H','H','H','O','O','O'],name:'붕산',            bt:'cov_p',  desc:'살균제·완충제'},
+  {f:'Si₃N₄',  a:['N','N','N','N','Si','Si','Si'],name:'질화규소',      bt:'cov_p',  desc:'고강도 세라믹'},
+  {f:'BeF₂',   a:['Be','F','F'],              name:'플루오린화베릴륨', bt:'cov_p',  desc:'선형 구조'},
+  {f:'BeCl₂',  a:['Be','Cl','Cl'],            name:'염화베릴륨',       bt:'cov_p',  desc:'선형 구조'},
+  {f:'MgSiO₃', a:['Mg','O','O','O','Si'],     name:'규산마그네슘',     bt:'ionic',  desc:'감람석 관련 광물'},
+  {f:'H₂SiO₃', a:['H','H','O','O','O','Si'],  name:'규산',             bt:'cov_p',  desc:'Si-O-H 약산'},
+];
+
+/* ═══════════════════════════════════════════════
+   3. 분자 + 원소/분자 → 새 분자 결합 규칙
+   각 규칙: { parts: ['분자식A','분자식B_or_원소'], result: '결과분자식' }
+   parts 는 정렬 비교
+═══════════════════════════════════════════════ */
+const REACT = [
+  // H₂ + O → H₂O
+  { parts:['H₂','O'],    result:'H₂O',   hint:'H₂ + O → H₂O (물)' },
+  // H₂ + O₂ → H₂O (H₂ 2개 + O₂ 1개지만 단순화: H₂+O₂ → H₂O₂)
+  { parts:['H₂','O₂'],   result:'H₂O₂',  hint:'H₂ + O₂ → H₂O₂ (과산화수소)' },
+  // H₂O + SO₃ → H₂SO₄
+  { parts:['H₂O','SO₃'], result:'H₂SO₄', hint:'H₂O + SO₃ → H₂SO₄ (황산)' },
+  // SO₂ + O → SO₃
+  { parts:['O','SO₂'],   result:'SO₃',   hint:'SO₂ + O → SO₃ (삼산화황)' },
+  // SO₃ + H₂O → H₂SO₄
+  { parts:['H₂O','SO₃'], result:'H₂SO₄', hint:'SO₃ + H₂O → H₂SO₄ (황산)' },
+  // CO₂ + H₂O → H₂CO₃
+  { parts:['CO₂','H₂O'], result:'H₂CO₃', hint:'CO₂ + H₂O → H₂CO₃ (탄산)' },
+  // NH₃ + HCl → NH₄Cl
+  { parts:['HCl','NH₃'], result:'NH₄Cl', hint:'NH₃ + HCl → NH₄Cl (염화암모늄)' },
+  // NH₃ + H₂O → NH₄OH (암모니아수) → 간단 표현
+  { parts:['H₂O','NH₃'], result:'NH₄OH', hint:'NH₃ + H₂O → NH₄OH (암모니아수)' },
+  // Na₂O + H₂O → NaOH (2개)
+  { parts:['H₂O','Na₂O'],result:'NaOH',  hint:'Na₂O + H₂O → 2NaOH (수산화나트륨)' },
+  // CaO + H₂O → Ca(OH)₂
+  { parts:['CaO','H₂O'], result:'Ca(OH)₂',hint:'CaO + H₂O → Ca(OH)₂ (수산화칼슘)' },
+  // MgO + H₂O → Mg(OH)₂
+  { parts:['H₂O','MgO'], result:'Mg(OH)₂',hint:'MgO + H₂O → Mg(OH)₂ (수산화마그네슘)' },
+  // CO₂ + NaOH → NaHCO₃
+  { parts:['CO₂','NaOH'],result:'NaHCO₃',hint:'CO₂ + NaOH → NaHCO₃ (탄산수소나트륨)' },
+  // HCl + NaOH → NaCl + H₂O  (중화반응 → NaCl 생성)
+  { parts:['HCl','NaOH'],result:'NaCl',   hint:'HCl + NaOH → NaCl + H₂O (중화반응!)' },
+  // HF + NaOH → NaF
+  { parts:['HF','NaOH'], result:'NaF',    hint:'HF + NaOH → NaF + H₂O (중화반응)' },
+  // HCl + KOH → KCl
+  { parts:['HCl','KOH'], result:'KCl',    hint:'HCl + KOH → KCl + H₂O (중화반응)' },
+  // N₂ + H₂ → NH₃ (하버법)
+  { parts:['H₂','N₂'],   result:'NH₃',   hint:'N₂ + 3H₂ → 2NH₃ (하버법! 비료혁명)' },
+  // N₂ + O₂ → NO (고온)  → NO 추가
+  { parts:['N₂','O₂'],   result:'NO',     hint:'N₂ + O₂ → 2NO (고온·고압)' },
+  // NO + O → NO₂
+  { parts:['NO','O'],    result:'NO₂',    hint:'2NO + O₂ → 2NO₂ (이산화질소)' },
+  // NO₂ + H₂O → HNO₃
+  { parts:['H₂O','NO₂'], result:'HNO₃',  hint:'3NO₂ + H₂O → 2HNO₃ + NO (질산 생성)' },
+  // C + O₂ → CO₂
+  { parts:['C','O₂'],    result:'CO₂',   hint:'C + O₂ → CO₂ (연소반응)' },
+  // C + O → CO
+  { parts:['C','O'],     result:'CO',    hint:'2C + O₂ → 2CO (불완전연소)' },
+  // CO + O → CO₂
+  { parts:['CO','O'],    result:'CO₂',   hint:'2CO + O₂ → 2CO₂ (CO 연소)' },
+  // CH₄ + O₂ → CO₂ + H₂O (연소)
+  { parts:['CH₄','O₂'],  result:'CO₂',   hint:'CH₄ + 2O₂ → CO₂ + 2H₂O (메탄 연소)' },
+  // S + O₂ → SO₂
+  { parts:['O₂','S'],    result:'SO₂',   hint:'S + O₂ → SO₂ (황 연소)' },
+  // Na + Cl₂ → NaCl
+  { parts:['Cl₂','Na'],  result:'NaCl',  hint:'2Na + Cl₂ → 2NaCl (염화나트륨)' },
+  // H₂ + Cl₂ → HCl
+  { parts:['Cl₂','H₂'],  result:'HCl',   hint:'H₂ + Cl₂ → 2HCl (염화수소)' },
+  // H₂ + F₂ → HF
+  { parts:['F₂','H₂'],   result:'HF',    hint:'H₂ + F₂ → 2HF (플루오린화수소)' },
+  // H₂ + S → H₂S
+  { parts:['H₂','S'],    result:'H₂S',   hint:'H₂ + S → H₂S (황화수소)' },
+  // H₂ + N₂ → NH₃
+  { parts:['H₂','N₂'],   result:'NH₃',   hint:'3H₂ + N₂ → 2NH₃ (하버법)' },
+  // Si + O₂ → SiO₂
+  { parts:['O₂','Si'],   result:'SiO₂',  hint:'Si + O₂ → SiO₂ (이산화규소)' },
+  // CaO + CO₂ → CaCO₃
+  { parts:['CO₂','CaO'], result:'CaCO₃', hint:'CaO + CO₂ → CaCO₃ (탄산칼슘)' },
+  // Ca(OH)₂ + CO₂ → CaCO₃
+  { parts:['CO₂','Ca(OH)₂'],result:'CaCO₃',hint:'Ca(OH)₂ + CO₂ → CaCO₃↓ + H₂O (석회수 반응)' },
+  // NaOH + CO₂ → Na₂CO₃
+  { parts:['CO₂','NaOH'], result:'Na₂CO₃',hint:'2NaOH + CO₂ → Na₂CO₃ + H₂O' },
+  // NH₄Cl → 열분해 (추가 반응 없음)
+  // Al + O₂ → Al₂O₃  
+  { parts:['Al(s)','O₂'], result:'Al₂O₃', hint:'4Al + 3O₂ → 2Al₂O₃ (알루미나)' },
+  // Mg + O₂ → MgO
+  { parts:['Mg(s)','O₂'], result:'MgO',   hint:'2Mg + O₂ → 2MgO (마그네슘 연소)' },
+  // H₂SO₄ + NaOH → NaHSO₄ (or Na₂SO₄)
+  { parts:['H₂SO₄','NaOH'],result:'NaCl', hint:'H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O' },
+  // HNO₃ + NaOH → NaNO₃
+  { parts:['HNO₃','NaOH'],result:'NaNO₃', hint:'HNO₃ + NaOH → NaNO₃ + H₂O' },
+  // CH₄ + Cl₂ → CH₃Cl + HCl (치환)
+  { parts:['CH₄','Cl₂'],  result:'HCl',   hint:'CH₄ + Cl₂ → CH₃Cl + HCl (치환반응)' },
+  // NH₃ + O₂ → NO (촉매산화)
+  { parts:['NH₃','O₂'],   result:'NO',    hint:'4NH₃ + 5O₂ → 4NO + 6H₂O (오스트발트법)' },
+  // P₄ + O₂ → P₄O₁₀ → 간단화
+  { parts:['O₂','P₄'],    result:'H₃PO₄', hint:'P₄ + 5O₂ → P₄O₁₀ (→ H₃PO₄ 전구체)' },
+  // SO₂ + H₂O → H₂SO₃
+  { parts:['H₂O','SO₂'],  result:'H₂SO₃', hint:'SO₂ + H₂O → H₂SO₃ (아황산)' },
+  // HCl + HClO → 표백 (Cl₂ + H₂O)
+  { parts:['Cl₂','H₂O'],  result:'HClO',  hint:'Cl₂ + H₂O → HCl + HClO (차아염소산)' },
+  // BeO + H₂O → Be(OH)₂
+  { parts:['BeO','H₂O'],  result:'BeO',   hint:'BeO + H₂O → Be(OH)₂ (양쪽성)' },
+  // K₂O + H₂O → KOH
+  { parts:['H₂O','K₂O'],  result:'KOH',   hint:'K₂O + H₂O → 2KOH' },
+  // Li₂O + H₂O → LiOH
+  { parts:['H₂O','Li₂O'], result:'LiOH',  hint:'Li₂O + H₂O → 2LiOH' },
+  // CO₂ + Ca(OH)₂ → CaCO₃
+  { parts:['CO₂','Ca(OH)₂'],result:'CaCO₃',hint:'CO₂ + Ca(OH)₂ → CaCO₃↓ + H₂O' },
+  // N₂ + O → NO
+  { parts:['N₂','O'],     result:'NO',    hint:'N₂ + O → 2NO (고온 반응)' },
+  // 에탄올 연소
+  { parts:['C₂H₅OH','O₂'],result:'CO₂',  hint:'C₂H₅OH + 3O₂ → 2CO₂ + 3H₂O' },
+];
+
+// REACT에 없는 분자 추가
+const EXTRA_MOLS = [
+  {f:'NO',     a:['N','O'],               name:'일산화질소',    bt:'cov_p',  desc:'NO. 혈관 확장 물질'},
+  {f:'NO₂',    a:['N','O','O'],            name:'이산화질소',    bt:'cov_p',  desc:'갈색 독성기체. 산성비 원인'},
+  {f:'NH₄OH',  a:['H','H','H','H','N','O'],name:'암모니아수',   bt:'ionic',  desc:'NH₄⁺+OH⁻. 약염기'},
+  {f:'NaNO₃',  a:['N','Na','O','O','O'],   name:'질산나트륨',   bt:'ionic',  desc:'칠레초석. 비료·화약'},
+  {f:'LiOH',   a:['H','Li','O'],           name:'수산화리튬',   bt:'ionic',  desc:'Li⁺+OH⁻. 배터리 전해질'},
+  {f:'H₂SO₃',  a:['H','H','O','O','O','S'],name:'아황산',       bt:'cov_p',  desc:'SO₂+H₂O. 환원제'},
+  {f:'HClO',   a:['Cl','H','O'],           name:'차아염소산',   bt:'cov_p',  desc:'소독·표백제'},
+  {f:'NaNO₃',  a:['N','Na','O','O','O'],   name:'질산나트륨',   bt:'ionic',  desc:'비료·화약원료'},
+];
+EXTRA_MOLS.forEach(m=>{ if(!MOLS.find(x=>x.f===m.f)) MOLS.push(m); });
+
+/* ═══════════════════════════════════════════════
+   4. 전역 상태
+═══════════════════════════════════════════════ */
+let atoms  = [];   // 캔버스의 원자 객체
+let mols   = [];   // 캔버스의 분자 객체
+let uid    = 0;
+let drag   = null;
+
+const CVS  = document.getElementById('canvas');
+const AREA = document.getElementById('canvas-area');
+const SVG  = document.getElementById('bond-svg');
+const TIP  = document.getElementById('tip');
+const DROP = document.getElementById('drop-zone');
+const RES  = document.getElementById('result-area');
+const HINT = document.getElementById('hint');
+
+/* ═══════════════════════════════════════════════
+   5. 원소 패널
+═══════════════════════════════════════════════ */
+function buildPanel(){
+  const panel = document.getElementById('element-panel');
+  EL.filter(e=>!e.skip).forEach(el=>{
+    const d = document.createElement('div');
+    d.className = 'elem-btn';
+    d.draggable = true;
+    d.innerHTML = `
+      <div class="elem-symbol"
+           style="background:${el.c}22;border:2px solid ${el.c};color:${el.c}">
+        ${el.s}
+      </div>
+      <div class="elem-info">
+        <div class="elem-name">${el.name}</div>
+        <div class="elem-num">${el.n}번 | ${el.t}</div>
+      </div>`;
+    d.addEventListener('dragstart', e=>{
+      e.dataTransfer.setData('text/plain', el.s);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
+    d.addEventListener('mouseenter', e=>showTip(el,e));
+    d.addEventListener('mouseleave', hideTip);
+    panel.appendChild(d);
+  });
+}
+function showTip(el,e){
+  const r = e.currentTarget.getBoundingClientRect();
+  TIP.innerHTML = `
+    <b style="color:${el.c}">${el.s} — ${el.name}</b><br>
+    원자번호: ${el.n} | 주기: ${el.p} | 족: ${el.g}<br>
+    원자질량: ${el.m} u<br>
+    전기음성도: ${el.en ?? 'N/A'}<br>
+    원자가전자: ${el.v}개 | 분류: ${el.t}`;
+  TIP.style.left = (r.right+8)+'px';
+  TIP.style.top  = r.top+'px';
+  TIP.classList.add('on');
+}
+function hideTip(){ TIP.classList.remove('on'); }
+
+/* ═══════════════════════════════════════════════
+   6. 캔버스 드롭
+═══════════════════════════════════════════════ */
+AREA.addEventListener('dragover', e=>{ e.preventDefault(); e.dataTransfer.dropEffect='copy'; });
+AREA.addEventListener('drop', e=>{
+  e.preventDefault();
+  const sym = e.dataTransfer.getData('text/plain');
+  if(!sym) return;
+  const r = AREA.getBoundingClientRect();
+  spawnAtom(sym, e.clientX-r.left-24, e.clientY-r.top-24);
+});
+
+/* ═══════════════════════════════════════════════
+   7. 원자 생성
+═══════════════════════════════════════════════ */
+function spawnAtom(sym, x, y){
+  const el = EL.find(e=>e.s===sym);
+  if(!el) return;
+  const id   = ++uid;
+  const size = 44 + el.n * 0.9;
+
+  const div = document.createElement('div');
+  div.className = 'atom-node';
+  div.id = 'A'+id;
+  div.style.cssText = `
+    width:${size}px;height:${size}px;left:${x}px;top:${y}px;
+    background:radial-gradient(circle at 35% 35%,${el.c}cc,${el.c}44);
+    border:2px solid ${el.c};box-shadow:0 0 14px ${el.c}55;
+    color:#fff;--gc:${el.c};`;
+  div.innerHTML = `
+    <button class="del-btn" onclick="removeAtom(${id})">✕</button>
+    <div class="sym">${sym}</div>
+    <div class="sub">${el.v}e⁻</div>`;
+  CVS.appendChild(div);
+
+  const atom = { id, sym, el, div, size, x, y,
+    vx:(Math.random()-0.5)*1.8, vy:(Math.random()-0.5)*1.8,
+    electrons:[] };
+  atoms.push(atom);
+  makeDraggable(div, id, 'atom');
+  addElectrons(atom);
+  return atom;
+}
+
+/* ═══════════════════════════════════════════════
+   8. 전자 궤도
+═══════════════════════════════════════════════ */
+function addElectrons(atom){
+  const nVal = Math.min(atom.el.v, 4);
+  if(nVal===0) return;
+  const nO = nVal<=2?1:2;
+  for(let o=0;o<nO;o++){
+    const ec = o===0?Math.min(nVal,2):nVal-2;
+    const rO = atom.size*0.62+o*12;
+    const ring = document.createElement('div');
+    ring.className='e-orbit';
+    CVS.appendChild(ring);
+    atom.electrons.push({kind:'ring',el:ring,r:rO,asp:0.65});
+    for(let i=0;i<ec;i++){
+      const dot=document.createElement('div');
+      dot.className='e-dot';
+      CVS.appendChild(dot);
+      atom.electrons.push({
+        kind:'dot',el:dot,r:rO,
+        angle:(Math.PI*2/ec)*i+o*0.5,
+        speed:(0.022+Math.random()*0.018)*(o===0?1:-1),
+        asp:0.65
+      });
+    }
+  }
+}
+function tickElectrons(atom){
+  const cx=atom.x+atom.size/2, cy=atom.y+atom.size/2;
+  atom.electrons.forEach(e=>{
+    if(e.kind==='ring'){
+      e.el.style.cssText=`
+        position:absolute;border-radius:50%;
+        border:1px solid rgba(255,255,255,0.1);
+        pointer-events:none;z-index:7;
+        width:${e.r*2}px;height:${e.r*2*e.asp}px;
+        left:${cx-e.r}px;top:${cy-e.r*e.asp}px;`;
+    } else {
+      e.angle+=e.speed;
+      const ex=cx+e.r*Math.cos(e.angle)-2.5;
+      const ey=cy+e.r*e.asp*Math.sin(e.angle)-2.5;
+      e.el.style.left=ex+'px'; e.el.style.top=ey+'px';
+      const behind=Math.sin(e.angle)<0;
+      e.el.style.opacity=behind?'0.3':'1';
+      e.el.style.zIndex=behind?'7':'12';
+    }
+  });
+}
+function clearElectrons(atom){
+  atom.electrons.forEach(e=>{ if(e.el&&e.el.parentNode) e.el.parentNode.removeChild(e.el); });
+  atom.electrons=[];
+}
+
+/* ═══════════════════════════════════════════════
+   9. 드래그
+═══════════════════════════════════════════════ */
+function makeDraggable(div, id, type){
+  div.addEventListener('mousedown', e=>{
+    if(e.target.classList.contains('del-btn')) return;
+    e.preventDefault();
+    const r=AREA.getBoundingClientRect();
+    const obj=type==='atom'?atoms.find(a=>a.id===id):mols.find(m=>m.id===id);
+    if(!obj) return;
+    drag={obj,type,ox:e.clientX-r.left-obj.x,oy:e.clientY-r.top-obj.y};
+    div.style.cursor='grabbing'; div.style.zIndex='50';
+  });
+}
+document.addEventListener('mousemove',e=>{
+  if(!drag) return;
+  const r=AREA.getBoundingClientRect();
+  drag.obj.x=e.clientX-r.left-drag.ox;
+  drag.obj.y=e.clientY-r.top-drag.oy;
+  drag.obj.div.style.left=drag.obj.x+'px';
+  drag.obj.div.style.top=drag.obj.y+'px';
+});
+document.addEventListener('mouseup',e=>{
+  if(!drag) return;
+  drag.obj.div.style.cursor='grab'; drag.obj.div.style.zIndex='10';
+  if(drag.type==='molecule'){
+    const r=DROP.getBoundingClientRect();
+    if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)
+      analyzeMol(drag.obj);
+  }
+  drag=null;
+});
+
+/* ═══════════════════════════════════════════════
+   10. 메인 루프
+═══════════════════════════════════════════════ */
+function loop(){
+  const r=AREA.getBoundingClientRect();
+  const W=r.width, H=r.height;
+
+  /* 원자 물리 */
+  atoms.forEach(a=>{
+    if(drag&&drag.obj===a) return;
+    // 원자끼리 인력
+    atoms.forEach(b=>{
+      if(b===a||!bondable(a.sym,b.sym)) return;
+      const dx=b.x-a.x,dy=b.y-a.y,d=Math.sqrt(dx*dx+dy*dy);
+      if(d<200&&d>a.size){ const f=0.10/d; a.vx+=dx*f; a.vy+=dy*f; a.div.classList.add('attracting'); }
+      else a.div.classList.remove('attracting');
+    });
+    // 분자와 원자 인력 (추가 결합)
+    mols.forEach(m=>{
+      if(!molAtomReactable(m.formula,a.sym)) return;
+      const mx=m.x+(m.div.offsetWidth||90)/2;
+      const my=m.y+(m.div.offsetHeight||38)/2;
+      const dx=mx-a.x-a.size/2,dy=my-a.y-a.size/2;
+      const d=Math.sqrt(dx*dx+dy*dy);
+      if(d<180&&d>30){ const f=0.08/d; a.vx+=dx*f; a.vy+=dy*f; a.div.classList.add('attracting'); }
+    });
+
+    a.vx*=0.91; a.vy*=0.91;
+    a.x+=a.vx; a.y+=a.vy;
+    if(a.x<0){a.x=0;a.vx=Math.abs(a.vx)*0.8;}
+    if(a.y<0){a.y=0;a.vy=Math.abs(a.vy)*0.8;}
+    if(a.x>W-a.size){a.x=W-a.size;a.vx=-Math.abs(a.vx)*0.8;}
+    if(a.y>H-a.size){a.y=H-a.size;a.vy=-Math.abs(a.vy)*0.8;}
+    a.div.style.left=a.x+'px'; a.div.style.top=a.y+'px';
+    tickElectrons(a);
+  });
+
+  /* 분자 물리 */
+  mols.forEach(m=>{
+    if(drag&&drag.obj===m) return;
+    // 분자끼리 인력 (반응 가능)
+    mols.forEach(n=>{
+      if(n===m||!molMolReactable(m.formula,n.formula)) return;
+      const dx=n.x-m.x,dy=n.y-m.y,d=Math.sqrt(dx*dx+dy*dy);
+      if(d<200&&d>20){ const f=0.06/d; m.vx+=dx*f; m.vy+=dy*f; m.div.classList.add('can-react'); }
+      else m.div.classList.remove('can-react');
+    });
+    m.x+=m.vx; m.y+=m.vy;
+    const mw=m.div.offsetWidth||90,mh=m.div.offsetHeight||38;
+    if(m.x<0){m.x=0;m.vx=Math.abs(m.vx)*0.85;}
+    if(m.y<0){m.y=0;m.vy=Math.abs(m.vy)*0.85;}
+    if(m.x>W-mw){m.x=W-mw;m.vx=-Math.abs(m.vx)*0.85;}
+    if(m.y>H-mh){m.y=H-mh;m.vy=-Math.abs(m.vy)*0.85;}
+    m.div.style.left=m.x+'px'; m.div.style.top=m.y+'px';
+  });
+
+  checkBond();
+  checkReact();
+  drawLines();
+  requestAnimationFrame(loop);
+}
+
+/* ═══════════════════════════════════════════════
+   11. 원자끼리 결합
+═══════════════════════════════════════════════ */
+function checkBond(){
+  if(atoms.length<2) return;
+  const subsets=getSubsets(atoms).sort((a,b)=>b.length-a.length);
+  for(const sub of subsets){
+    if(!closeEnough(sub,95)) continue;
+    const key=sub.map(a=>a.sym).sort().join(',');
+    for(const mol of MOLS){
+      if([...mol.a].sort().join(',')===key){
+        sub.forEach(a=>{ const i=atoms.indexOf(a); if(i>-1) atoms.splice(i,1); });
+        formBond(sub, mol);
+        return;
+      }
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   12. 분자+원자 / 분자+분자 추가 결합
+═══════════════════════════════════════════════ */
+function checkReact(){
+  // 분자 + 원자
+  for(let mi=0;mi<mols.length;mi++){
+    const m=mols[mi];
+    for(let ai=0;ai<atoms.length;ai++){
+      const a=atoms[ai];
+      if(!molAtomReactable(m.formula,a.sym)) continue;
+      // 거리 체크
+      const mx=m.x+(m.div.offsetWidth||90)/2;
+      const my=m.y+(m.div.offsetHeight||38)/2;
+      const ax=a.x+a.size/2, ay=a.y+a.size/2;
+      const d=Math.sqrt((mx-ax)**2+(my-ay)**2);
+      if(d<70){
+        const rule=getReactRule(m.formula, a.sym);
+        if(!rule) continue;
+        const cx=(mx+ax)/2, cy=(my+ay)/2;
+        for(let i=0;i<14;i++) spark(cx,cy);
+        // 제거
+        mols.splice(mi,1);
+        atoms.splice(ai,1);
+        clearElectrons(a);
+        a.div.remove(); m.div.remove();
+        // 생성
+        const resMol=MOLS.find(x=>x.f===rule.result);
+        if(resMol) spawnMol(resMol,cx-50,cy-22);
+        showHint('⚗️ '+rule.hint);
+        return;
+      }
+    }
+  }
+
+  // 분자 + 분자
+  for(let i=0;i<mols.length;i++){
+    for(let j=i+1;j<mols.length;j++){
+      const ma=mols[i], mb=mols[j];
+      if(!molMolReactable(ma.formula,mb.formula)) continue;
+      const ax=ma.x+(ma.div.offsetWidth||90)/2;
+      const ay=ma.y+(ma.div.offsetHeight||38)/2;
+      const bx=mb.x+(mb.div.offsetWidth||90)/2;
+      const by=mb.y+(mb.div.offsetHeight||38)/2;
+      const d=Math.sqrt((ax-bx)**2+(ay-by)**2);
+      if(d<75){
+        const rule=getMolMolRule(ma.formula,mb.formula);
+        if(!rule) continue;
+        const cx=(ax+bx)/2,cy=(ay+by)/2;
+        for(let k=0;k<14;k++) spark(cx,cy);
+        mols.splice(j,1); mols.splice(i,1);
+        ma.div.remove(); mb.div.remove();
+        const resMol=MOLS.find(x=>x.f===rule.result);
+        if(resMol) spawnMol(resMol,cx-50,cy-22);
+        showHint('⚗️ '+rule.hint);
+        return;
+      }
+    }
+  }
+}
+
+/* ── 반응 가능 여부 조회 ── */
+function molAtomReactable(formula, sym){
+  return REACT.some(r=>{
+    const p=[...r.parts].sort();
+    const q=[formula,sym].sort();
+    return p.join(',')===q.join(',');
+  });
+}
+function molMolReactable(f1,f2){
+  return REACT.some(r=>{
+    const p=[...r.parts].sort();
+    const q=[f1,f2].sort();
+    return p.join(',')===q.join(',');
+  });
+}
+function getReactRule(formula,sym){
+  return REACT.find(r=>{
+    const p=[...r.parts].sort();
+    const q=[formula,sym].sort();
+    return p.join(',')===q.join(',');
+  })||null;
+}
+function getMolMolRule(f1,f2){
+  return REACT.find(r=>{
+    const p=[...r.parts].sort();
+    const q=[f1,f2].sort();
+    return p.join(',')===q.join(',');
+  })||null;
+}
+
+/* ═══════════════════════════════════════════════
+   13. 결합 형성 (원자→분자)
+═══════════════════════════════════════════════ */
+function formBond(involved, molData){
+  const cx=involved.reduce((s,a)=>s+a.x+a.size/2,0)/involved.length;
+  const cy=involved.reduce((s,a)=>s+a.y+a.size/2,0)/involved.length;
+  for(let i=0;i<14;i++) spark(cx,cy);
+  involved.forEach(a=>{ clearElectrons(a); if(a.div.parentNode) a.div.parentNode.removeChild(a.div); });
+  spawnMol(molData, cx-50, cy-22);
+  showHint(`🎉 ${molData.f}(${molData.name}) 생성!`);
+}
+
+function spawnMol(molData, x, y){
+  const id=++uid;
+  const bc=molData.bt==='ionic'?'#ff6b6b':molData.bt==='metal'?'#ffa94d':molData.bt==='cov_np'?'#51cf66':'#ffd43b';
+  const ico=molData.bt==='ionic'?'⚡':molData.bt==='metal'?'🔩':molData.bt==='cov_np'?'🔗':'〰';
+  const div=document.createElement('div');
+  div.className='molecule-node';
+  div.id='M'+id;
+  div.style.cssText=`left:${x}px;top:${y}px;border-color:${bc};box-shadow:0 0 18px ${bc}55;`;
+  div.innerHTML=`<button class="del-btn" onclick="removeMol(${id})">✕</button>${ico} ${molData.f}`;
+  CVS.appendChild(div);
+  makeDraggable(div,id,'molecule');
+  const mol={id,formula:molData.f,molData,div,x,y,
+    vx:(Math.random()-0.5)*1.5,vy:(Math.random()-0.5)*1.5};
+  mols.push(mol);
+  return mol;
+}
+
+/* ═══════════════════════════════════════════════
+   14. SVG 라인
+═══════════════════════════════════════════════ */
+function drawLines(){
+  SVG.innerHTML='';
+
+  // 원자-원자 예측선
+  for(let i=0;i<atoms.length;i++){
+    for(let j=i+1;j<atoms.length;j++){
+      const a=atoms[i],b=atoms[j];
+      if(!bondable(a.sym,b.sym)) continue;
+      const dx=b.x-a.x,dy=b.y-a.y,d=Math.sqrt(dx*dx+dy*dy);
+      if(d>200) continue;
+      const op=Math.max(0,1-d/200);
+      drawSVGLine(a.x+a.size/2,a.y+a.size/2,b.x+b.size/2,b.y+b.size/2,
+        `rgba(126,255,245,${op})`,'1.5','5 4');
+    }
+  }
+
+  // 분자-원자 반응선
+  mols.forEach(m=>{
+    atoms.forEach(a=>{
+      if(!molAtomReactable(m.formula,a.sym)) return;
+      const mx=m.x+(m.div.offsetWidth||90)/2;
+      const my=m.y+(m.div.offsetHeight||38)/2;
+      const ax=a.x+a.size/2,ay=a.y+a.size/2;
+      const d=Math.sqrt((mx-ax)**2+(my-ay)**2);
+      if(d>220) return;
+      const op=Math.max(0,1-d/220);
+      drawSVGLine(mx,my,ax,ay,`rgba(255,215,0,${op})`,'2','6 4');
+    });
+  });
+
+  // 분자-분자 반응선
+  for(let i=0;i<mols.length;i++){
+    for(let j=i+1;j<mols.length;j++){
+      const ma=mols[i],mb=mols[j];
+      if(!molMolReactable(ma.formula,mb.formula)) continue;
+      const ax=ma.x+(ma.div.offsetWidth||90)/2;
+      const ay=ma.y+(ma.div.offsetHeight||38)/2;
+      const bx=mb.x+(mb.div.offsetWidth||90)/2;
+      const by=mb.y+(mb.div.offsetHeight||38)/2;
+      const d=Math.sqrt((ax-bx)**2+(ay-by)**2);
+      if(d>220) continue;
+      const op=Math.max(0,1-d/220);
+      drawSVGLine(ax,ay,bx,by,`rgba(255,160,100,${op})`,'2','8 4');
+    }
+  }
+}
+
+function drawSVGLine(x1,y1,x2,y2,stroke,sw,dash){
+  const l=document.createElementNS('http://www.w3.org/2000/svg','line');
+  l.setAttribute('x1',x1); l.setAttribute('y1',y1);
+  l.setAttribute('x2',x2); l.setAttribute('y2',y2);
+  l.setAttribute('stroke',stroke);
+  l.setAttribute('stroke-width',sw);
+  l.setAttribute('stroke-dasharray',dash);
+  SVG.appendChild(l);
+}
+
+/* ═══════════════════════════════════════════════
+   15. 유틸
+═══════════════════════════════════════════════ */
+function closeEnough(sub,r){
+  if(sub.length<2) return false;
+  const cx=sub.reduce((s,a)=>s+a.x+a.size/2,0)/sub.length;
+  const cy=sub.reduce((s,a)=>s+a.y+a.size/2,0)/sub.length;
+  return sub.every(a=>{ const dx=a.x+a.size/2-cx,dy=a.y+a.size/2-cy; return Math.sqrt(dx*dx+dy*dy)<r; });
+}
+function bondable(s1,s2){
+  return MOLS.some(m=>m.a.includes(s1)&&m.a.includes(s2));
+}
+function getSubsets(arr){
+  const res=[];
+  for(let mask=1;mask<(1<<arr.length);mask++){
+    const sub=[];
+    for(let i=0;i<arr.length;i++) if(mask&(1<<i)) sub.push(arr[i]);
+    if(sub.length>=2) res.push(sub);
+  }
+  return res.sort((a,b)=>b.length-a.length);
+}
+function spark(x,y){
+  const p=document.createElement('div');
+  p.className='spark';
+  const s=3+Math.random()*7;
+  const cols=['#7efff5','#ffd43b','#ff6b6b','#51cf66','#da77f2','#ffa94d'];
+  const tx=(Math.random()-0.5)*100,ty=(Math.random()-0.5)*100;
+  p.style.cssText=`width:${s}px;height:${s}px;
+    left:${x+(Math.random()-0.5)*20}px;top:${y+(Math.random()-0.5)*20}px;
+    background:${cols[Math.floor(Math.random()*cols.length)]};
+    --tx:${tx}px;--ty:${ty}px;`;
+  CVS.appendChild(p);
+  setTimeout(()=>p.remove(),950);
+}
+function showHint(msg){
+  HINT.textContent=msg;
+  HINT.classList.add('on');
+  clearTimeout(HINT._t);
+  HINT._t=setTimeout(()=>HINT.classList.remove('on'),4000);
+}
+function removeAtom(id){
+  const i=atoms.findIndex(a=>a.id===id);
+  if(i>-1){ clearElectrons(atoms[i]); atoms[i].div.remove(); atoms.splice(i,1); }
+}
+function removeMol(id){
+  const i=mols.findIndex(m=>m.id===id);
+  if(i>-1){ mols[i].div.remove(); mols.splice(i,1); }
+}
+
+/* ═══════════════════════════════════════════════
+   16. 드롭존 분석
+═══════════════════════════════════════════════ */
+DROP.addEventListener('dragover',  e=>{ e.preventDefault(); DROP.classList.add('over'); });
+DROP.addEventListener('dragleave', ()=>DROP.classList.remove('over'));
+DROP.addEventListener('drop',      e=>{ e.preventDefault(); DROP.classList.remove('over'); });
+
+function analyzeMol(mol){
+  const md=mol.molData;
+  const uniq=[...new Set(md.a)];
+  const els=uniq.map(s=>EL.find(e=>e.s===s)).filter(Boolean);
+  const enV=els.filter(e=>e.en!==null).map(e=>e.en);
+  const enD=enV.length>=2?Math.max(...enV)-Math.min(...enV):0;
+
+  const bc=md.bt==='ionic'?'#ff6b6b':md.bt==='metal'?'#ffa94d':md.bt==='cov_np'?'#51cf66':'#ffd43b';
+  const bl=md.bt==='ionic'?'⚡ 이온 결합':md.bt==='metal'?'🔩 금속 결합':md.bt==='cov_np'?'🔗 무극성 공유결합':'〰 극성 공유결합';
+  const bd=md.bt==='ionic'?'ΔEN ≥ 1.7 | 양이온+음이온 정전기 인력<br>높은 녹는점·끓는점, 수용액 전도':
+    md.bt==='metal'?'금속 양이온 + 자유전자 바다<br>전기·열 전도성, 연성·전성':
+    md.bt==='cov_np'?'ΔEN &lt; 0.5 | 전자쌍 동등 공유<br>무극성 분자, 낮은 끓는점':
+    '0.5 ≤ ΔEN &lt; 1.7 | 부분전하(δ+/δ−)<br>쌍극자 모멘트 존재';
+
+  // 이 분자가 참여할 수 있는 추가 반응 목록
+  const reactions=REACT.filter(r=>r.parts.includes(md.f))
+    .map(r=>`<div style="font-size:9px;color:#aaa;padding:1px 0">
+      ➜ ${r.parts.join(' + ')} → <b style="color:#7efff5">${r.result}</b></div>`).join('');
+
+  const pin=Math.min(97,Math.max(3,(enD/3.5)*100));
+  const eCards=els.map(e=>`
+    <span style="display:inline-block;margin:2px;padding:2px 7px;
+      background:${e.c}22;border:1px solid ${e.c};
+      border-radius:8px;font-size:9px;color:${e.c}">
+      <b>${e.s}</b> EN:${e.en??'-'}</span>`).join('');
+
+  RES.innerHTML=`
+    <div class="rc" style="border-color:${bc}">
+      <h4>🧪 분자 정보</h4>
+      <div class="big" style="color:${bc}">${md.f}</div>
+      <small>${md.name}</small><br>
+      <small>${md.desc}</small>
+    </div>
+    <div class="rc" style="border-color:${bc}">
+      <h4>🔗 결합 종류</h4>
+      <div class="big" style="color:${bc};font-size:13px">${bl}</div>
+      <small>${bd}</small>
+    </div>
+    <div class="rc" style="min-width:190px;border-color:${bc}">
+      <h4>⚡ 전기음성도</h4>
+      <div>${eCards}</div>
+      <div style="font-size:11px;margin-top:4px">ΔEN = <b style="color:${bc}">${enD.toFixed(2)}</b></div>
+      <div class="en-bar"><div class="en-pin" style="left:${pin}%"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:8px;color:#777;margin-top:2px">
+        <span>무극성(0)</span><span>극성</span><span>이온(3.5)</span>
+      </div>
+    </div>
+    <div class="rc">
+      <h4>🔬 구성 원자</h4>
+      <div style="line-height:2">${md.a.map(s=>{
+        const e=EL.find(el=>el.s===s);
+        return `<span style="display:inline-block;margin:1px;padding:1px 6px;
+          background:${e.c}22;border:1px solid ${e.c};
+          border-radius:10px;font-size:10px;color:${e.c}">${s}</span>`;
+      }).join('')}</div>
+      <small>총 ${md.a.length}개 원자</small>
+    </div>
+    <div class="rc" style="min-width:200px">
+      <h4>🔁 가능한 추가 반응</h4>
+      ${reactions||'<small style="color:#444">추가 반응 없음</small>'}
+    </div>
+    <div class="rc">
+      <h4>📊 결합 기준</h4>
+      <small>
+        <span style="color:#ff6b6b">⚡ 이온결합</span>: ΔEN ≥ 1.7<br>
+        <span style="color:#ffd43b">〰 극성공유</span>: 0.5~1.7<br>
+        <span style="color:#51cf66">🔗 무극성공유</span>: &lt; 0.5<br>
+        <span style="color:#ffa94d">🔩 금속결합</span>: 금속+금속
+      </small>
+    </div>`;
+}
+
+/* ═══════════════════════════════════════════════
+   17. 시작
+═══════════════════════════════════════════════ */
+buildPanel();
+requestAnimationFrame(loop);
+setTimeout(()=>showHint('💡 H+H → H₂ → H₂+O → H₂O 처럼 분자끼리도 추가 결합됩니다!'),800);
+</script>
+</body>
+</html>
